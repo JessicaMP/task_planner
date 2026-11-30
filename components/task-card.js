@@ -1,9 +1,6 @@
-import {
-  STATUS_OPTIONS,
-  PRIORITY_OPTIONS,
-  findOption,
-} from "./Task/form-rules.js";
+import { catalogService } from "../js/services/catalog.service.js";
 import { taskManager } from "./task-manager.js";
+import { confirmDialog } from "./confirm-dialog.js";
 
 const DONE_STATUS = 3;
 
@@ -49,14 +46,14 @@ export const createTaskCard = (task) => {
   card.className = "card h-100";
   card.draggable = true;
   card.dataset.taskId = task.id;
-  card.style.borderTop = `6px solid ${task.color}`;
+  if (task.color) card.style.borderTop = `6px solid ${task.color}`;
 
   // --- Header ---
   const header = document.createElement("div");
   header.className = "card-header bg-transparent";
 
-  const status = findOption(STATUS_OPTIONS, task.status);
-  const priority = findOption(PRIORITY_OPTIONS, task.priority);
+  const status = catalogService.findStatus(task.status);
+  const priority = catalogService.findPriority(task.priority);
 
   const badges = document.createElement("div");
   badges.className = "d-flex flex-wrap gap-2 justify-content-end mb-2";
@@ -74,28 +71,29 @@ export const createTaskCard = (task) => {
 
   header.append(badges, title);
 
-  // --- Body ---
+  // --- Body (solo se muestran los campos que tienen valor) ---
   const body = document.createElement("div");
   body.className = "card-body";
 
-  const description = document.createElement("p");
-  description.className = "card-text text-body-secondary";
-  description.textContent = task.description;
+  if (task.description) {
+    const description = document.createElement("p");
+    description.className = "card-text text-body-secondary";
+    description.textContent = task.description;
+    body.append(description);
+  }
 
   const info = document.createElement("div");
   info.className = "row g-2";
-  info.append(
-    createLabelAndIcon(
-      "bi-calendar-event",
-      "Start date",
-      task.initDate,
-      "col-12",
-    ),
-    createLabelAndIcon("bi-calendar-check", "Due date", task.endDate, "col-12"),
-    createLabelAndIcon("bi-person", "Assignee", task.assignee, "col-12"),
-  );
-
-  body.append(description, info);
+  if (task.initDate) {
+    info.append(createLabelAndIcon("bi-calendar-event", "Start date", task.initDate, "col-12"));
+  }
+  if (task.endDate) {
+    info.append(createLabelAndIcon("bi-calendar-check", "Due date", task.endDate, "col-12"));
+  }
+  if (task.assignee) {
+    info.append(createLabelAndIcon("bi-person", "Assignee", task.assignee, "col-12"));
+  }
+  if (info.childElementCount) body.append(info);
 
   // --- Footer---
   const footer = document.createElement("div");
@@ -115,8 +113,15 @@ export const createTaskCard = (task) => {
   deleteBtn.type = "button";
   deleteBtn.className = "btn btn-outline-danger btn-sm";
   deleteBtn.textContent = "Delete";
-  deleteBtn.addEventListener("click", () => {
-    if (taskManager.deleteTask(task.id)) taskManager.render();
+  deleteBtn.addEventListener("click", async () => {
+    const confirmed = await confirmDialog({
+      title: "Delete task",
+      message: "This task will be deleted permanently. This action cannot be undone.",
+      detail: `#${task.id} · ${task.title}`,
+      confirmText: "Delete",
+      icon: "bi-trash3-fill",
+    });
+    if (confirmed) taskManager.deleteTask(task.id);
   });
 
   footer.append(editBtn, deleteBtn);
@@ -130,7 +135,9 @@ export const createTaskCard = (task) => {
     footer.prepend(doneBtn);
   }
 
-  card.append(header, body, footer);
+  card.append(header);
+  if (body.childElementCount) card.append(body);
+  card.append(footer);
   col.append(card);
   return col;
 };

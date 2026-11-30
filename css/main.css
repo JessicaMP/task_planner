@@ -36,6 +36,14 @@ body {
 .card.dragging {
   opacity: 0.5;
 }
+
+/* Línea que indica dónde caerá la tarjeta al soltarla */
+.drop-indicator {
+  height: 4px;
+  border-radius: 2px;
+  background: #0d6efd;
+  flex-shrink: 0;
+}
 .card[draggable="true"] {
   cursor: grab;
 }
@@ -51,4 +59,46 @@ body {
 
 @media (min-width: 992px) {
   .board { grid-template-columns: repeat(4, 1fr); }
+}
+
+/* ---------- Header ---------- */
+.app-navbar {
+  /* backdrop-filter crea una capa propia: sin z-index, el menú del usuario
+     queda debajo de las tarjetas (.card tiene position: relative) */
+  position: relative;
+  z-index: 1020;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(8px);
+}
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: #6f42c1;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.user-first-name {
+  max-width: 10rem;
+}
+
+.app-navbar .dropdown-menu {
+  min-width: 15rem;
+}
+
+/* ---------- Tablero: carga y errores ---------- */
+.board-message {
+  grid-column: 1 / -1;
+}
+
+/* ---------- Recordatorio de invitado ---------- */
+.guest-banner {
+  border-radius: 0.75rem;
 }
