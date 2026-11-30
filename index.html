@@ -6,34 +6,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Task planner</title>
 
-  <!-- CSS propio -->
-  <link rel="stylesheet" href="./css/main.css" />
-
   <!-- CSS Bootstrap -->
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+
+  <!-- CSS propio (después de Bootstrap para poder sobrescribirlo) -->
+  <link rel="stylesheet" href="./css/main.css" />
 </head>
 
 <body>
-  <div class="container py-5 min-vh-100">
-    <header
-      class="d-flex flex-column flex-sm-row justify-content-sm-between align-items-stretch align-items-sm-center gap-3">
-      <h1 class="p-0 m-0">Task Planner</h1>
+  <div class="container py-4 min-vh-100">
+    <app-header></app-header>
 
-      <new-task></new-task>
-    </header>
+    <!-- Recordatorio para invitados (lo maneja components/guest-guard.js) -->
+    <div id="guestBanner" class="mt-3"></div>
 
     <main id="tasksContainer" class="board mt-3"></main>
   </div>
 
-  <!-- JS propio -->
-  <script type="module" src="./js/script.js"></script>
-  <script src="./js/components.js"></script>
-  <script type="module" src="./components/Task/new-task.js"></script>
-  <!-- <script type="module" src="./components/Task/validate-new-task.js"></script> -->
+  <!-- Modal de login / registro -->
+  <auth-modal></auth-modal>
 
   <!-- JS  Bootstrap -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- JS propio (script.js importa el resto de componentes) -->
+  <script type="module" src="./js/script.js"></script>
+  <script src="./js/components.js"></script>
 </body>
 
 </html>

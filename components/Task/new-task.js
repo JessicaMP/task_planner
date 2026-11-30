@@ -1,15 +1,41 @@
-import { validateTaskForm, applyCustomRules } from "./validate-new-task.js";
-import { rules_form, STATUS_OPTIONS, PRIORITY_OPTIONS } from "./form-rules.js";
+import {
+  validateTaskForm,
+  applyCustomRules,
+  showServerErrors,
+} from "./validate-new-task.js";
+import { rules_form } from "./form-rules.js";
 import { taskManager } from "../task-manager.js";
+import { showToast } from "../toast.js";
+import { catalogService } from "../../js/services/catalog.service.js";
+import { toFormErrors, DEFAULT_COLOR } from "../../js/services/task.mapper.js";
 
-const getListOptions = (list, placeholder = "Select an option") => `
-  <option value="" selected disabled>${placeholder}</option>
-  ${list
-    .map(({ id, label }) => `<option value="${id}">${label}</option>`)
-    .join("")}
-`;
+// Llena un <select> con createElement (sin innerHTML: los labels vienen del backend)
+const fillSelect = (select, list, placeholder = "Select an option") => {
+  const selected = select.value;
+  select.replaceChildren();
 
-const handleSubmit = (e) => {
+  const empty = document.createElement("option");
+  empty.value = "";
+  empty.disabled = true;
+  empty.textContent = placeholder;
+  select.append(empty);
+
+  for (const { id, label } of list) {
+    const option = document.createElement("option");
+    option.value = id;
+    option.textContent = label;
+    select.append(option);
+  }
+  select.value = selected; // conserva la selección si existe
+};
+
+const setSubmitting = (form, submitting) => {
+  const button = form.querySelector("button[type=submit]");
+  button.disabled = submitting;
+  button.querySelector(".spinner-border").classList.toggle("d-none", !submitting);
+};
+
+const handleSubmit = async (e) => {
   e.preventDefault();
   const form = e.target;
 
@@ -20,26 +46,33 @@ const handleSubmit = (e) => {
   const values = {
     title: data.title.trim(),
     description: data.description.trim(),
-    initDate: data.initDate || new Date().toLocaleDateString("en-CA"),
+    initDate: data.initDate,
     endDate: data.endDate,
     status: data.status,
     assignee: data.assignee.trim(),
-    priority: data.priority ?? 1,
+    priority: data.priority,
     color: data.color,
   };
 
   const editingId = Number(form.dataset.editingId);
 
+  setSubmitting(form, true);
+  try {
     if (editingId) {
-    taskManager.updateTask(editingId, values);
-  } else {
-    taskManager.addTask(values);
+      await taskManager.updateTask(editingId, values);
+    } else {
+      await taskManager.addTask(values);
+    }
+    bootstrap.Modal.getOrCreateInstance(document.getElementById("createTask")).hide();
+  } catch (error) {
+    if (error.fieldErrors) showServerErrors(form, toFormErrors(error.fieldErrors));
+    else showToast(error.message);
+    setSubmitting(form, false);
+    // Devuelve el foco (al deshabilitar el botón se pierde)
+    (form.querySelector(":invalid:not(form)") ?? form.querySelector("button[type=submit]")).focus();
+    return;
   }
-
-  // Después de cualquier cambio, se vuelve a dibujar la lista
-  taskManager.render();
-
-  bootstrap.Modal.getOrCreateInstance(document.getElementById("createTask")).hide();
+  setSubmitting(form, false);
 };
 
 class NewTask extends HTMLElement {
@@ -55,117 +88,123 @@ class NewTask extends HTMLElement {
       description,
     } = rules_form;
 
-    const titleTaskComponent = `
-      <div class="col-md-12">
-        <label for="title" class="form-label">${title.name}</label>
-        <input type="text" class="form-control" id="title" name="title" placeholder="${title.placeholder}" required minlength="${title.minlength}" />
-        <div class="invalid-feedback">${title.rule}</div>
-      </div>`;
-
-    const endDateComponent = `
-      <div class="col-md-6">
-        <label for="endDate" class="form-label">${endDate.name}</label>
-        <input type="date" class="form-control" id="endDate" name="endDate" required />
-        <div class="invalid-feedback">${endDate.rule}</div>
-      </div>`;
-
-    const statusComponent = `
-      <div class="col-md-6">
-        <label for="status" class="form-label">${status.name}</label>
-        <select class="form-select" id="status" name="status" required>
-          ${getListOptions(STATUS_OPTIONS)}
-        </select>
-        <div class="invalid-feedback">${status.rule}</div>
-      </div>`;
-
-    const assigneeComponent = `
-      <div class="col-md-6">
-        <label for="assignee" class="form-label">${assignee.name}</label>
-        <input type="text" class="form-control" id="assignee" name="assignee" placeholder="${assignee.placeholder}" required minlength="${assignee.minlength}" />
-        <div class="invalid-feedback">${assignee.rule}</div>
-      </div>`;
-
-    const colorComponent = `
-      <div class="col-md-6">
-        <label for="colorInput" class="form-label">${color.name}</label>
-        <input type="color" class="form-control form-control-color" id="colorInput" name="color" value="#563d7c" title="${color.placeholder}" />
-      </div>`;
-
-    const descriptionComponent = `
-      <div class="col-12">
-        <label for="description" class="form-label">${description.name}</label>
-        <textarea class="form-control" id="description" name="description" rows="3" required minlength="${description.minlength}" placeholder="${description.placeholder}"></textarea>
-        <div class="invalid-feedback">${description.rule}</div>
-      </div>`;
-
+    // El botón queda dentro del componente; el modal va al <body>
     this.innerHTML = `
-      <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createTask">
+      <button type="button" class="btn btn-primary w-100 text-nowrap" data-bs-toggle="modal" data-bs-target="#createTask">
         + New Task
-      </button>
+      </button>`;
 
-      <div class="modal fade" id="createTask" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="newTask" aria-hidden="true">
-        <div class="modal-dialog">
-          <form id="taskForm" class="modal-content needs-validation" novalidate>
-            <div class="modal-header">
-              <h2 class="modal-title fs-5" id="newTask">New Task</h2>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
+    if (document.getElementById("createTask")) return; // ya creado
 
-            <div class="modal-body">
-              <div class="row g-3">
-                ${titleTaskComponent}
+    const modalEl = document.createElement("div");
+    modalEl.className = "modal fade";
+    modalEl.id = "createTask";
+    modalEl.dataset.bsBackdrop = "static";
+    modalEl.dataset.bsKeyboard = "false";
+    modalEl.tabIndex = -1;
+    modalEl.setAttribute("aria-labelledby", "newTask");
+    modalEl.setAttribute("aria-hidden", "true");
 
-                <div class="col-md-6">
-                  <label for="initDate" class="form-label">${initDate.name}</label>
-                  <input type="date" class="form-control" id="initDate" name="initDate" />
-                </div>
+    modalEl.innerHTML = `
+      <div class="modal-dialog modal-dialog-scrollable">
+        <form id="taskForm" class="modal-content needs-validation" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title fs-5" id="newTask">New Task</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
 
-                ${endDateComponent}
+          <div class="modal-body">
+            <div class="row g-3">
+              <div class="col-md-12">
+                <label for="title" class="form-label">${title.name} <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" id="title" name="title" placeholder="${title.placeholder}" required maxlength="${title.maxlength}" />
+                <div class="invalid-feedback" data-feedback-for="title"></div>
+              </div>
 
-                ${statusComponent}
+              <div class="col-md-6">
+                <label for="initDate" class="form-label">${initDate.name}</label>
+                <input type="date" class="form-control" id="initDate" name="initDate" />
+                <div class="invalid-feedback" data-feedback-for="initDate"></div>
+              </div>
 
-                ${assigneeComponent}
+              <div class="col-md-6">
+                <label for="endDate" class="form-label">${endDate.name}</label>
+                <input type="date" class="form-control" id="endDate" name="endDate" />
+                <div class="invalid-feedback" data-feedback-for="endDate"></div>
+              </div>
 
-                <div class="col-md-6">
-                  <label for="priority" class="form-label">${priority.name}</label>
-                  <select class="form-select" id="priority" name="priority">
-                    ${getListOptions(PRIORITY_OPTIONS)}
-                  </select>
-                </div>
+              <div class="col-md-6">
+                <label for="status" class="form-label">${status.name} <span class="text-danger">*</span></label>
+                <select class="form-select" id="status" name="status" required></select>
+                <div class="invalid-feedback" data-feedback-for="status"></div>
+              </div>
 
-                ${colorComponent}
+              <div class="col-md-6">
+                <label for="priority" class="form-label">${priority.name} <span class="text-danger">*</span></label>
+                <select class="form-select" id="priority" name="priority" required></select>
+                <div class="invalid-feedback" data-feedback-for="priority"></div>
+              </div>
 
-                ${descriptionComponent}
+              <div class="col-md-6">
+                <label for="assignee" class="form-label">${assignee.name}</label>
+                <input type="text" class="form-control" id="assignee" name="assignee" placeholder="${assignee.placeholder}" maxlength="${assignee.maxlength}" />
+                <div class="invalid-feedback" data-feedback-for="assignee"></div>
+              </div>
+
+              <div class="col-md-6">
+                <label for="colorInput" class="form-label">${color.name}</label>
+                <input type="color" class="form-control form-control-color" id="colorInput" name="color" value="${DEFAULT_COLOR}" title="${color.placeholder}" />
+                <div class="invalid-feedback" data-feedback-for="color"></div>
+              </div>
+
+              <div class="col-12">
+                <label for="description" class="form-label">${description.name}</label>
+                <textarea class="form-control" id="description" name="description" rows="3" maxlength="${description.maxlength}" placeholder="${description.placeholder}"></textarea>
+                <div class="invalid-feedback" data-feedback-for="description"></div>
               </div>
             </div>
+          </div>
 
-            <div class="modal-footer">
-              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-              <button type="submit" class="btn btn-primary">Create</button>
-            </div>
-          </form>
-        </div>
-      </div>
-    `;
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            <button type="submit" class="btn btn-primary">
+              <span class="spinner-border spinner-border-sm d-none" aria-hidden="true"></span>
+              <span class="submit-label">Create</span>
+            </button>
+          </div>
+        </form>
+      </div>`;
 
-    const form = this.querySelector("#taskForm");
-    const modalEl = this.querySelector("#createTask");
+    document.body.append(modalEl);
+
+    const form = modalEl.querySelector("#taskForm");
+    const fillCatalogs = () => {
+      fillSelect(form.elements.status, catalogService.statuses, "Select a status");
+      fillSelect(form.elements.priority, catalogService.priorities, "Select a priority");
+    };
+    fillCatalogs();
+    document.addEventListener("catalog:ready", fillCatalogs);
 
     form.addEventListener("submit", handleSubmit);
-    form.addEventListener("input", () => applyCustomRules(form));
+    form.addEventListener("input", (e) => {
+      e.target.setCustomValidity?.(""); // borra el error del servidor al editar el campo
+      applyCustomRules(form);
+    });
 
     // Clean form
     modalEl.addEventListener("hidden.bs.modal", () => {
       form.reset();
+      [...form.elements].forEach((el) => el.setCustomValidity?.(""));
+      form.elements.endDate.min = "";
       form.classList.remove("was-validated");
       delete form.dataset.editingId;
       modalEl.querySelector("#newTask").textContent = "New Task";
-      modalEl.querySelector("button[type=submit]").textContent = "Create";
+      modalEl.querySelector(".submit-label").textContent = "Create";
     });
 
     // Edit card
     document.addEventListener("task:edit", (e) => {
-      const task = taskManager.getAllTasks().find((t) => t.id === e.detail.id);
+      const task = taskManager.getTaskById(e.detail.id);
       if (!task) return;
 
       form.dataset.editingId = task.id;
@@ -176,17 +215,14 @@ class NewTask extends HTMLElement {
       form.elements.status.value = task.status;
       form.elements.assignee.value = task.assignee;
       form.elements.priority.value = task.priority;
-      form.elements.color.value = task.color;
+      form.elements.color.value = task.color || DEFAULT_COLOR;
+      applyCustomRules(form);
 
       modalEl.querySelector("#newTask").textContent = "Edit Task";
-      modalEl.querySelector("button[type=submit]").textContent = "Save";
+      modalEl.querySelector(".submit-label").textContent = "Save";
       bootstrap.Modal.getOrCreateInstance(modalEl).show();
     });
-
-    // Show task in localstorage
-    taskManager.render();
   }
-
 }
 
 customElements.define("new-task", NewTask);
